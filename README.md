@@ -10,6 +10,56 @@ When a planet crosses its star, starlight filters through the limb of its atmosp
 
 ![The explorer](docs/explorer.png)
 
+## Why use it
+
+limblight gives quick first answers to two questions:
+
+- **Which planets are worth observing?** It ranks 1,720 planets by the JWST transits they need, and names the gas that is easiest to detect.
+- **What might this spectrum contain?** It estimates temperature, gases and clouds in about a second. Classical retrievals can take hours.
+
+| If you are | Use it for |
+|---|---|
+| A student, teacher or just curious | Seeing how we read the air of another world, with nothing to install |
+| A researcher | A first filter or sanity check before a full retrieval |
+| A data engineer | A worked example of DuckDB, dbt, Dagster and ML on open science data |
+
+It does not replace petitRADTRANS, POSEIDON or PLATON for publishable results, or PandExo for proposals.
+
+## Using the explorer
+
+**[Open the live page](https://mixstam1821.github.io/limblight/)**
+
+1. **Pick a planet.** Search, click a dot on the map, or press *Surprise me*.
+2. **Read the spectrum.** Peaks are gases. Dots are simulated JWST measurements.
+3. **Move the *JWST passes* slider.** More passes mean less noise and narrower answers.
+4. **Check the right panel.** The dark band is the 68% range, the pale band is 95%, and the coral mark is the true value that was put in.
+5. **Try real data.** Press *Real JWST data: WASP-39 b*.
+6. **Filter the shortlist** by planet type and temperature.
+
+## Using the command line
+
+After the install below and `limblight refresh`:
+
+```bash
+# Best sub-Neptunes cooler than 500 K
+limblight targets --planet-class sub-Neptune --max-teq 500
+
+# Read your own spectrum
+limblight retrieve spectrum.csv --t-eq 1120 --gravity 4.3 --radius 1.27 --star-radius 0.9 --ppm
+```
+
+The CSV has no header and three columns: wavelength (micron), transit depth, error.
+
+| Option | Meaning |
+|---|---|
+| `--t-eq` | Equilibrium temperature, K |
+| `--gravity` | Planet gravity, m/s² |
+| `--radius` | Planet radius, Jupiter radii |
+| `--star-radius` | Star radius, solar radii |
+| `--ppm` | Depths are in parts per million |
+| `--exact` | Check the answer against the full physics model (slower) |
+
+
 ## Quick start
 
 ```bash
