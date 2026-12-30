@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Limblight explorer</title>
+<meta name="claude:search" content="Interactive explorer of exoplanet atmospheres. Pick a transiting planet, choose how many JWST transits to spend, and a neural network in the browser reads the simulated spectrum back into temperature and gases. Includes a real JWST spectrum, a map of planets and a ranked target list. Dark planet crossing a warm star.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&display=swap">
+<style>
+:root{--ink:#17131f;--night:#1c1626;--line:#443a52;--pale:#f6eee6;--dim:#b9acbf;--gas:#4fd1c0;--hot:#ff7d5c;--star:#ffd3a1;--deep:#5b2b1c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--night);color:var(--pale);color-scheme:dark;font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:500;line-height:1.08;margin:0;text-wrap:balance}h2{font-size:clamp(26px,3.4vw,38px)}p{margin:0;max-width:66ch}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+button,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:#282034;color:var(--pale);padding:0 14px}
+button{cursor:pointer}button:hover{border-color:var(--gas)}:focus-visible{outline:3px solid var(--gas);outline-offset:2px}
+button.main{background:var(--gas);color:#10211f;border-color:var(--gas);font-weight:600}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--gas);width:100%}
+[hidden]{display:none!important}svg{display:block;width:100%}svg text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:var(--dim)}
+.scroll{overflow-x:auto}a{color:var(--gas)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.hero{position:relative;background:var(--star);color:var(--ink);overflow:hidden;padding-bottom:0}
+.hero h1{font-size:clamp(34px,5vw,52px);max-width:16ch}.hero p{margin-top:12px;max-width:52ch}
+.pick{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;position:relative;z-index:2}
+.pick input{flex:1 1 230px;max-width:340px;background:#fff8ef;color:var(--ink);border-color:#0003}
+.pick button{background:var(--ink);color:var(--pale);border-color:var(--ink)}
+#limb{display:block;width:calc(100% + 2*max(5vw,16px));margin-inline:calc(-1*max(5vw,16px));height:clamp(210px,30vw,340px);margin-top:4px;max-width:none}
+.who{position:absolute;left:max(5vw,16px);right:max(5vw,16px);bottom:18px;color:var(--pale);display:flex;flex-wrap:wrap;gap:2px 26px;align-items:baseline;max-width:1240px;margin:auto}
+.who b{font-size:clamp(24px,3vw,34px);font-weight:500;line-height:1.1}.who span{color:var(--dim)}
+</style>
+<header class="band hero"><div class="in">
+<h1>Read the air of another world</h1>
+<p>When a planet crosses its star, a sliver of starlight filters through its atmosphere. Each gas swallows its own colours, so the planet looks slightly bigger there.</p>
+<div class="pick"><input id="find" list="names" aria-label="Find a planet" placeholder="Find a planet" autocomplete="off"><datalist id="names"></datalist>
+<button id="lucky">Surprise me</button><button id="real">Real JWST data: WASP-39 b</button></div></div>
+<canvas id="limb" aria-hidden="true"></canvas>
+<div class="who"><b id="pname">Loading planets</b><span id="pfacts" role="status"></span></div>
+</header>
+
+<style>
+.lab{background:var(--ink)}.two{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+#spec{height:clamp(270px,34vw,400px);cursor:crosshair;touch-action:pan-y;margin-top:12px}
+.dial{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:center;margin-top:12px}.dial output{color:var(--gas);font-weight:600}
+.post{display:grid;gap:13px;margin:18px 0 14px}.row{display:grid;grid-template-columns:92px minmax(0,1fr) 124px;gap:12px;align-items:center}
+.track{position:relative;height:16px;background:#2b2338;border-radius:8px}.track i{position:absolute;top:0;bottom:0;border-radius:8px}
+.track .w{background:#4fd1c055}.track .n{background:var(--gas)}.track .t{width:3px;margin-left:-1px;background:var(--hot);top:-5px;bottom:-5px;border-radius:2px}
+.row output{font-size:14px;color:var(--dim);text-align:right}.row.know output{color:var(--pale)}.note{color:var(--dim);font-size:15px}.warn{color:var(--hot)}
+</style>
+<section class="band lab"><div class="in two">
+<div><h2 id="stitle">The spectrum</h2><p class="note" id="snote" style="margin-top:8px"></p>
+<svg id="spec" role="img" aria-label="Transmission spectrum"></svg>
+<div class="dial" id="dial"><label for="n">JWST passes to spend</label><output id="nout"></output><input id="n" type="range" min="0" max="20" value="0"><button id="again">New noise</button></div></div>
+<div><h2>What the network reads</h2><p class="note" style="margin-top:8px" id="pnote"></p>
+<div class="post" id="post"></div><p class="note" id="timing"></p></div>
+</div></section>
+
+<style>
+.map{background:var(--night)}#map{height:clamp(320px,44vw,520px);width:100%;display:block;margin-top:16px;cursor:pointer}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;font-size:15px;color:var(--dim)}.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px}
+</style>
+<section class="band map"><div class="in"><h2 id="mtitle">Which planets give themselves away</h2>
+<p class="note" style="margin-top:8px">Every dot is a real transiting planet, simulated with the same physics. Select one to load it above.</p>
+<canvas id="map" role="img" aria-label="Planets by temperature and size, coloured by JWST transits needed"></canvas>
+<div class="key" id="key"></div></div></section>
+
+<style>
+.list{background:#261d33}.tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px;align-items:center}
+table{border-collapse:collapse;width:100%}th{font-weight:500;color:var(--dim);text-align:left;font-size:14px}td,th{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td button{min-height:32px;padding:0 0;background:none;border:0;color:var(--gas);text-align:left}.r{text-align:right;font-variant-numeric:tabular-nums}td small{display:block;color:var(--dim);font-size:14px}
+@media(max-width:640px){.opt{display:none}}
+</style>
+<section class="band list"><div class="in"><h2>The shortlist</h2>
+<p class="note" style="margin-top:8px">Ranked by transits needed for a 5-sigma detection of the easiest molecule, then by signal strength. Check the archive first: this list does not know what JWST has already observed.</p>
+<div class="tools"><select id="cls" aria-label="Planet type"><option value="">All types</option><option>giant</option><option>Neptune-like</option><option>sub-Neptune</option><option>rocky</option></select>
+<select id="heat" aria-label="Temperature"><option value="9999">Any temperature</option><option value="1000">Below 1000 K</option><option value="500">Below 500 K</option><option value="350">Below 350 K</option></select>
+<label><input type="checkbox" id="clean" style="min-height:0;width:20px;height:20px;vertical-align:-4px;accent-color:var(--gas)"> Hide planets with a caution</label></div>
+<div class="scroll"><table><thead><tr><th>Planet</th><th class="r">Transits</th><th>Easiest gas</th><th class="r opt">Temp.</th><th class="r opt">Size, Earths</th><th class="opt">Instrument</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="tools"><button id="prev">Previous</button><button id="next">Next</button><span class="note" id="page"></span></div></div></section>
+
+<style>.trust{background:var(--star);color:var(--ink)}.trust .two{margin-top:22px}.trust ul{margin:0;padding-left:20px;display:grid;gap:9px}.cal{display:grid;gap:10px}.cal div{display:grid;grid-template-columns:110px minmax(0,1fr) 48px;gap:12px;align-items:center}.cal .b{position:relative;height:14px;background:#0001}.cal .b i{position:absolute;left:0;top:0;bottom:0;background:var(--deep)}.cal .b u{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}.trust a{color:var(--deep)}.trust h3{font-weight:600;font-size:18px;margin:0 0 12px}</style>
+<section class="band trust"><div class="in"><h2>How far to trust it</h2><div class="two">
+<div><h3>When it says 68% sure, it is right this often</h3><div class="cal" id="cal"></div><p style="margin-top:14px" id="calnote"></p></div>
+<div><h3>Limits worth knowing</h3><ul id="limits"></ul></div></div></div></section>
+
+<script src="net.js"></script>
+<script>{
+const $=i=>document.getElementById(i),G={H2O:'H₂O',CO2:'CO₂',CO:'CO',CH4:'CH₄',NH3:'NH₃',SO2:'SO₂',K:'K'};
+const BANDS=[['K',.77],['H2O',1.4],['H2O',1.88],['H2O',2.7],['CH4',3.33],['CH4',2.3],['CO2',4.3],['CO',4.68],['SO2',4.05],['NH3',3.0],['NH3',2.0]];
+const LABEL={t_ratio:'Temperature',log_cloud:'Cloud top',log_haze:'Haze'},reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let P=[],X,N,cur,obs,probe=null,page=0,shown=[],run=0;
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const mode=p=>X.modes[p.mode],passes=()=>[1,2,3,4,5,6,7,8,9,10,12,14,16,18,20,25,30,40,50,75,100][+$('n').value];
+const HK=1.380649e-23/(2.3*1.66053907e-27);
+const hot=n=>n==null?'#5d5168':n<=1.01?'#fff3c4':n<=3?'#ffb35c':n<=10?'#ef6a5a':n<=100?'#a14a78':'#6d4a80';
+const sup=v=>String(v).replace(/[-0-9]/g,c=>'⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]);
+const starColour=t=>{const s=[[2500,'ff9f7a'],[3800,'ffbd8c'],[5000,'ffd3a1'],[5800,'ffe5b8'],[6600,'fbf0dc'],[9000,'dfeaf7']];let i=0;while(i<4&&s[i+1][0]<t)i++;
+ const f=Math.min(1,Math.max(0,(t-s[i][0])/(s[i+1][0]-s[i][0]))),c=(h,k)=>parseInt(h.slice(k,k+2),16);return`rgb(${[0,2,4].map(k=>Math.round(c(s[i][1],k)*(1-f)+c(s[i+1][1],k)*f))})`};
+const decode=p=>{const s=atob(p.s),o=new Float64Array(s.length/2);for(let i=0;i<o.length;i++)o[i]=p.lo+p.span*(s.charCodeAt(2*i)|s.charCodeAt(2*i+1)<<8)/65535;return o};
+let spare=null;const gauss=()=>{if(spare!=null){const v=spare;spare=null;return v}const r=Math.sqrt(-2*Math.log(1-Math.random())),a=6.28318*Math.random();spare=r*Math.sin(a);return r*Math.cos(a)};
+
+const select=(p,go)=>{cur=p;probe=null;$('dial').hidden=false;$('find').value='';$('n').value=Math.max(0,Math.min(20,Math.ceil((p.n5||1)/(mode(p)?.visits||1))-1));
+ $('pname').textContent=p.name;$('pfacts').textContent=`${p.t_eq} K, ${p.r} Earth radii, ${p.m} Earth masses${p.mass_source=='predicted'?' (predicted)':''}${p.pc?`, ${Math.round(p.pc*3.262)} light years`:''}`;
+ $('stitle').textContent=p.n5?`${G[p.best]} shows within ${Math.ceil(p.n5-1e-6)} transit${p.n5>1.001?'s':''}`:'No gas detectable in reasonable time';
+ $('snote').textContent=(p.class=='rocky'?'Simulated as a carbon dioxide atmosphere with 1 bar at the surface.':`Simulated at ${Math.round(p.met)} times solar composition with a cloud deck at 10 millibar.`)+(p.caution?` Caution: ${p.caution}.`:'');
+ document.querySelector('.hero').style.background=starColour(p.teff);observe();if(go)scrollTo({top:0,behavior:reduced?'auto':'smooth'})};
+
+const observe=()=>{const p=cur,m=mode(p),d=decode(p),wl=X.wl,seen=wl.map(()=>0),err=wl.map(()=>1),n=passes();
+ if(m)for(const[a,b,e]of m.segments)wl.forEach((w,i)=>{if(w>=a&&w<=b){seen[i]=1;err[i]=Limb.depthError(w,X.width[i],{teff:p.teff,j:p.j,hours:p.hours},e,n)}});
+ const y=wl.map((_,i)=>d[i]+err[i]*gauss());obs={model:d,y,err,seen};$('nout').textContent=m?`${n} × ${p.mode}${m.visits>1?` (${n*m.visits} transits)`:''}`:'Star too bright for these modes';draw();
+ if(!m||p.class=='rocky'){blank(m?'The network was trained on hydrogen-rich atmospheres, so it stays silent for rocky planets.':'No suitable JWST mode, so there is nothing to read.');return}
+ const h=HK*p.t_eq/p.g,rs=p.rs*6.957e8,k=y.map(v=>Math.sqrt(Math.max(v,1e-9))),R=p.r*6.3781e6;
+ const z=k.map(v=>v*rs/h),e=err.map((v,i)=>v/(2*k[i])*rs/h),ctx=[Math.log(p.t_eq/900)/.6,Math.log(p.g/11)/.9,Math.log(R/h/100)/.9];
+ const truth={t_ratio:1,log_cloud:3};for(const g in p.gas)truth['log_'+g]=p.gas[g][0];infer(Limb.inputs(z,e,seen,ctx),p.t_eq,truth)};
+
+const realData=()=>{const w=X.wasp39,d=w.hRef/w.rStar;cur=P.find(p=>p.name=='WASP-39 b')||cur;probe=null;$('dial').hidden=true;
+ const y=w.z.map(v=>(w.k0+v*d)**2);obs={model:null,y,err:w.err.map((e,i)=>2*Math.sqrt(y[i])*e*d),seen:w.seen};
+ $('pname').textContent='WASP-39 b';$('pfacts').textContent='Observed by JWST NIRISS on 26 July 2022';$('stitle').textContent='A real spectrum, water and all';
+ $('snote').textContent='Published data from the JWST Early Release Science team (Feinstein et al. 2023). The bumps near 1.4, 1.9 and 2.7 micron are water.';
+ document.querySelector('.hero').style.background=starColour(5400);draw();infer(Limb.inputs(w.z,w.total,w.seen,w.ctx),1120,null)};
+
+const blank=t=>{run++;$('pnote').textContent=t;$('post').innerHTML='';$('timing').textContent=''};
+const infer=(x,teq,truth)=>{const id=++run;$('pnote').textContent=truth?'Dark band: 68% sure. Pale band: 95%. Coral mark: the value we put in.':'Dark band: 68% sure. Pale band: 95%. Nobody knows the true answer here.';
+ setTimeout(()=>{if(id!=run)return;const t0=performance.now(),s=Limb.sample(N,x,700),ms=performance.now()-t0;
+ $('post').innerHTML=N.names.map((name,i)=>{const[a,b,c,d,e]=Limb.quantiles(s,i,[.025,.16,.5,.84,.975]),lo=N.low[i],w=N.high[i]-lo,f=v=>100*(v-lo)/w,know=d-b<.35*w,g=name.slice(4);
+ let txt=know?(name=='t_ratio'?`${Math.round(c*teq)} ± ${Math.round((d-b)/2*teq)} K`:name=='log_cloud'?`10${sup(Math.round(c-2))} mbar`:name=='log_haze'?(c<.7?'clear':`${Math.round(10**c)}× H₂`):(d<-6.5?`below 10${sup(Math.round(e))}`:`${(10**c*100).toPrecision(1)*1}% (±${((d-b)/2).toFixed(1)} dex)`)):(g in G&&e<-3?`below 10${sup(Math.round(e))}`:'cannot tell');
+ const tr=truth&&truth[name]!=null&&f(truth[name])>=0?`<i class="t" style="left:${f(truth[name])}%"></i>`:'';
+ return`<div class="row${know?' know':''}"><span>${LABEL[name]||G[g]}</span><div class="track"><i class="w" style="left:${f(a)}%;width:${f(e)-f(a)}%"></i><i class="n" style="left:${f(b)}%;width:${f(d)-f(b)}%"></i>${tr}</div><output>${txt}</output></div>`}).join('');
+ $('timing').innerHTML=truth?`Read in ${(ms/1000).toFixed(1)} s, in your browser.`:`Read in ${(ms/1000).toFixed(1)} s. <span class="warn">Water is certain. Take the amounts lightly:</span> the published analysis favours patchy clouds and about 20 times solar composition, and this simple model has neither patchy clouds nor varying temperature.`},30)};
+
+const spec=$('spec');let sx,sy;
+const draw=()=>{if(!obs)return;const w=spec.clientWidth,h=spec.clientHeight,L=58,B=38,T=26,wl=X.wl,on=wl.map((_,i)=>i).filter(i=>obs.seen[i]);
+ sx=v=>L+(w-L-8)*Math.log(v/.6)/Math.log(5.35/.6);const vals=[...(obs.model||[]),...on.flatMap(i=>[obs.y[i]-obs.err[i],obs.y[i]+obs.err[i]])];
+ let lo=Math.min(...vals),hi=Math.max(...vals);if(obs.model){const a=Math.min(...obs.model),b=Math.max(...obs.model),r=b-a;lo=Math.max(lo,a-r*.9);hi=Math.min(hi,b+r*.9)}const pad=(hi-lo)*.09;lo-=pad;hi+=pad;
+ sy=v=>T+(h-T-B)*(hi-v)/(hi-lo);const step=(r=>{const e=10**Math.floor(Math.log10(r));return[1,2,5,10].map(k=>k*e).find(k=>r/k<5.5)})((hi-lo)*1e6);let s='';
+ for(let v=Math.ceil(lo*1e6/step)*step;v<hi*1e6;v+=step)s+=`<line x1="${L}" x2="${w-8}" y1="${sy(v/1e6)}" y2="${sy(v/1e6)}" stroke="#332a40"/><text x="${L-8}" y="${sy(v/1e6)+4}" text-anchor="end">${(v/1e4).toFixed(step<100?3:2)}%</text>`;
+ for(const v of w<520?[.7,1,2,3,5]:[.7,1,1.5,2,3,4,5])s+=`<text x="${sx(v)}" y="${h-16}" text-anchor="middle">${v}${v==5?' µm':''}</text>`;
+ s+=`<g clip-path="inset(0)">`;for(const i of on){const y=obs.y[i];if(y<lo||y>hi)continue;s+=`<line x1="${sx(wl[i])}" x2="${sx(wl[i])}" y1="${sy(Math.min(hi,y+obs.err[i]))}" y2="${sy(Math.max(lo,y-obs.err[i]))}" stroke="#8d7f97"/><circle cx="${sx(wl[i])}" cy="${sy(y)}" r="2.3" fill="#f6eee6"/>`}s+='</g>';
+ if(obs.model)s+=`<path d="M${wl.map((v,i)=>`${sx(v).toFixed(1)},${sy(obs.model[i]).toFixed(1)}`).join('L')}" fill="none" stroke="#4fd1c0" stroke-width="2"/>`;
+ const used=[];for(const[g,c]of BANDS){const i=wl.findIndex(v=>v>=c);if(obs.model?!(g in cur.gas)||(cur.gas[g][0]<-7):g!='H2O')continue;const src=obs.model||obs.y,near=wl.map((v,j)=>j).filter(j=>Math.abs(j-i)<6&&(obs.model||obs.seen[j]));if(!near.length)continue;
+ const top=Math.max(...near.map(j=>src[j])),all=[...src].filter((_,j)=>obs.model||obs.seen[j]).sort((a,b)=>a-b);if(top<all[Math.floor(all.length*.5)])continue;const x=sx(c);if(used.some(u=>Math.abs(u-x)<34))continue;used.push(x);
+ s+=`<text x="${x}" y="${Math.max(15,sy(top)-14)}" text-anchor="middle" style="fill:#f6eee6;font-weight:600">${G[g]}</text>`}
+ s+=`<line id="pl" y1="${T}" y2="${h-B}" stroke="#ff7d5c" stroke-width="1.5" visibility="hidden"/>`;spec.innerHTML=s;limb()};
+spec.addEventListener('pointermove',e=>{if(!obs)return;const x=e.clientX-spec.getBoundingClientRect().left;let b=0,bd=1e9;X.wl.forEach((v,i)=>{const d=Math.abs(sx(v)-x);if(d<bd&&(obs.model||obs.seen[i])){bd=d;b=i}});probe=b;const l=$('pl');l.setAttribute('x1',sx(X.wl[b]));l.setAttribute('x2',sx(X.wl[b]));l.setAttribute('visibility','visible');limb()});
+spec.addEventListener('pointerleave',()=>{probe=null;$('pl')?.setAttribute('visibility','hidden');limb()});
+
+// The limb: planet edge with its apparent radius at the probed wavelength, thickness exaggerated
+const limb=()=>{const c=$('limb'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;const g=c.getContext('2d');g.scale(d,d);
+ const src=obs.model||obs.y,idx=X.wl.map((_,i)=>i).filter(i=>obs.model||obs.seen[i]),v=idx.map(i=>src[i]),lo=Math.min(...v),hi=Math.max(...v),f=probe==null?.5:(src[probe]-lo)/(hi-lo||1);
+ const R=Math.max(w*.95,700),cx=w*.56,cy=h*.42+R,air=h*.3;
+ for(let i=14;i>0;i--){g.beginPath();g.arc(cx,cy,R+air*i/14,0,7);g.fillStyle=`rgba(23,92,96,${.035+.06*(1-i/14)})`;g.fill()}
+ g.beginPath();g.arc(cx,cy,R+4+air*.8*f,0,7);g.fillStyle='#17131fcc';g.fill();g.beginPath();g.arc(cx,cy,R,0,7);const q=g.createLinearGradient(0,h*.4,0,h);q.addColorStop(0,'#2a2036');q.addColorStop(1,'#17131f');g.fillStyle=q;g.fill();
+ const a=-1.1,x=cx+(R+4+air*.8*f)*Math.cos(a),y=cy+(R+4+air*.8*f)*Math.sin(a);if(probe!=null&&x<w-20){g.font='500 15px "Hanken Grotesk",sans-serif';g.fillStyle='#17131f';g.textAlign='right';g.fillText(`Opaque edge at ${X.wl[probe].toFixed(2)} µm`,Math.min(w-20,x+60),Math.max(20,y-14))}};
+
+const map=$('map');let dots=[];
+const drawMap=()=>{const w=map.clientWidth,h=map.clientHeight,d=devicePixelRatio||1;map.width=w*d;map.height=h*d;const g=map.getContext('2d');g.scale(d,d);const L=46,B=42;
+ const x=t=>L+(w-L-10)*Math.log(t/180)/Math.log(3200/180),y=r=>10+(h-B-10)*(1-Math.log(r/.5)/Math.log(26/.5));g.font='14px "Hanken Grotesk",sans-serif';g.fillStyle='#b9acbf';g.strokeStyle='#332a40';
+ for(const t of w<520?[200,500,1000,2500]:[200,300,500,1000,1500,2500]){g.textAlign='center';g.fillText(t+' K',x(t),h-14)}for(const[r,n]of[[1,'1'],[2,'2'],[4,'4'],[11.2,'11']]){g.beginPath();g.moveTo(L,y(r));g.lineTo(w-10,y(r));g.stroke();g.textAlign='right';g.fillText(n,L-10,y(r)+5)}
+ g.textAlign='left';g.fillText('Earth radii',L+4,24);dots=P.filter(p=>p.t_eq>180&&p.t_eq<3200&&p.r>.5&&p.r<26).map(p=>({p,x:x(p.t_eq),y:y(p.r)}));
+ for(const o of[...dots].reverse()){g.beginPath();g.arc(o.x,o.y,o.p.n5?Math.min(7,2.6+Math.sqrt(o.p.snr||0)*.55):1.8,0,7);g.fillStyle=hot(o.p.n5);g.globalAlpha=o.p.n5?.88:.55;g.fill()}g.globalAlpha=1;
+ g.fillStyle='#f6eee6';g.strokeStyle='#1c1626';g.lineWidth=4;for(const n of w<600?['WASP-39 b','K2-18 b','TRAPPIST-1 e']:['WASP-39 b','K2-18 b','GJ 1214 b','TRAPPIST-1 e','HD 189733 A b','Kepler-51 b']){const o=dots.find(o=>o.p.name==n);if(!o)continue;const r=o.x>w-130;g.textAlign=r?'right':'left';g.strokeText(n,o.x+(r?-10:10),o.y+5);g.fillText(n,o.x+(r?-10:10),o.y+5)}};
+const near=e=>{const b=map.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let m=null,q=400;for(const o of dots){const d=(o.x-x)**2+(o.y-y)**2-(o.p.n5?60:0);if(d<q){q=d;m=o}}return m};
+map.addEventListener('click',e=>{const o=near(e);if(o)select(o.p,true)});map.addEventListener('pointermove',e=>{const o=near(e);map.title=o?`${o.p.name}: ${o.p.n5?Math.ceil(o.p.n5-1e-6)+' transits':'out of reach'}`:''});
+
+const PER=12,esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const table=()=>{shown=P.filter(p=>p.n5&&(!$('cls').value||p.class==$('cls').value)&&p.t_eq<$('heat').value&&!($('clean').checked&&p.caution));const last=Math.max(0,Math.ceil(shown.length/PER)-1);page=Math.min(page,last);
+ $('rows').innerHTML=shown.slice(page*PER,page*PER+PER).map(p=>`<tr><td><button data-n="${esc(p.name)}">${esc(p.name)}</button>${p.caution?`<small>${esc(p.caution)}</small>`:''}</td><td class="r">${Math.ceil(p.n5-1e-6)}</td><td>${G[p.best]}</td><td class="r opt">${p.t_eq} K</td><td class="r opt">${p.r}</td><td class="opt">${esc(p.mode)}</td></tr>`).join('')||'<tr><td colspan="6">No planet matches. Loosen a filter.</td></tr>';
+ $('page').textContent=shown.length?`${page*PER+1} to ${Math.min(shown.length,page*PER+PER)} of ${shown.length}`:'';$('prev').disabled=!page;$('next').disabled=page==last};
+$('rows').addEventListener('click',e=>{const n=e.target.dataset.n;if(n)select(P.find(p=>p.name==n),true)});for(const i of['cls','heat','clean'])$(i).addEventListener('change',()=>{page=0;table()});$('prev').onclick=()=>{page--;table()};$('next').onclick=()=>{page++;table()};
+const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
+$('find').addEventListener('change',e=>{const q=norm(e.target.value);if(!q)return;const hit=P.find(p=>norm(p.name)==q)||P.find(p=>p.aka.split(', ').some(a=>norm(a)==q))||P.find(p=>norm(p.name+p.aka).includes(q));if(hit)select(hit);else $('pfacts').textContent=`No transiting planet called "${e.target.value}" in the catalogue`});
+$('lucky').onclick=()=>{const g=P.filter(p=>p.n5&&p.n5<20&&p.class!='rocky');select(g[Math.floor(Math.random()*g.length)])};$('real').onclick=realData;$('again').onclick=observe;
+let wait;$('n').addEventListener('input',()=>{clearTimeout(wait);wait=setTimeout(observe,60)});
+
+const trust=()=>{const c=X.report.calibration,w=X.report.wasp39b,h=X.health,m=X.mass;$('cal').innerHTML=Object.entries(c).map(([k,v])=>`<div><span>${LABEL[k]||G[k.slice(4)]}</span><span class="b"><i style="width:${v.coverage_68*100}%"></i><u style="left:68%"></u></span><span>${Math.round(v.coverage_68*100)}%</span></div>`).join('');
+ $('calnote').textContent='Measured on 2,000 simulated planets the network never saw. The line marks a perfect 68%.';
+ $('limits').innerHTML=[`Calibration holds for skies like the simulated ones: one temperature, even clouds, hydrogen-rich air. Real planets are messier.`,`Our molecular tables are coarse. On WASP-39 b they add more error than JWST itself, so that spectrum's error bars are widened from ${w.median_data_error_heights.toFixed(2)} to ${w.median_total_error_heights.toFixed(2)} scale heights.`,`Transit counts assume clouds at 10 millibar and equilibrium chemistry. A clearer sky needs fewer transits, a hazy one many more. Use PandExo before writing a proposal.`,`${(P.length-P.filter(p=>p.mass_source=='measured').length).toLocaleString('en')} of these planets have no measured mass. Ours is predicted from size and starlight, typically within a factor of ${(10**m.rms_dex).toFixed(1)}.`,`The catalogue's newest listed discovery is from ${h.newest_discovery}, so recent planets are missing.`].map(t=>`<li>${t}</li>`).join('')};
+
+const get=async f=>{const r=await fetch(f);if(!r.ok)throw Error(f);return r.json()};
+Promise.all(['planets.json','model.json','extra.json'].map(get)).then(([p,m,x])=>{P=p;X=x;N=Limb.load(m);$('names').innerHTML=P.map(p=>`<option value="${esc(p.name)}">`).join('');
+ const k=P.filter(p=>p.n5&&p.n5<=3.0001).length;$('mtitle').textContent=`${k} planets could reveal a gas within three transits`;
+ $('key').innerHTML=[[1,'1 transit'],[3,'up to 3'],[10,'up to 10'],[100,'up to 100'],[500,'more'],[null,'out of reach']].map(([n,t])=>`<span><i style="background:${hot(n)}"></i>${t}</span>`).join('');
+ table();trust();select(P.find(p=>p.name=='HAT-P-18 b')||P[0]);drawMap();const ro=new ResizeObserver(()=>{draw();drawMap()});ro.observe(spec);ro.observe(map);document.fonts?.ready.then(()=>{draw();drawMap()})
+}).catch(e=>{$('pname').textContent='Could not load the data';$('pfacts').textContent=location.protocol=='file:'?'Serve this folder over HTTP, for example: python -m http.server':'Reload the page to try again';console.error(e)})
+}</script></body></html>

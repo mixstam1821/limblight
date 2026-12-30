@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "limblight"
+version = "0.1.0"
+description = "Exoplanet atmospheres: which ones JWST can read, and what a spectrum says"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Michail Stamatis" }]
+requires-python = ">=3.12"
+dependencies = [
+  "numpy>=2", "scikit-learn>=1.5", "torch>=2.4", "duckdb>=1.1", "pyarrow>=17",
+  "dbt-core>=1.10", "dbt-duckdb>=1.9", "typer>=0.12",
+]
+
+[project.optional-dependencies]
+orchestration = ["dagster>=1.9", "dagster-dbt>=0.25", "dagster-webserver>=1.9"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+limblight = "limblight.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/limblight"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["data: needs the opacity tables, a trained model or a download"]
+
+[tool.ruff]
+line-length = 130
+src = ["src"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "NPY"]
+ignore = ["E501", "B905", "E731"]

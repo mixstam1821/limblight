@@ -1,0 +1,28 @@
+name: ci
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env: {UV_TORCH_BACKEND: cpu}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: {python-version: "3.13"}
+      - run: uv venv && uv pip install -e ".[dev,orchestration]"
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync pytest -m "not data"
+      - name: Live catalogue through the first dbt layers
+        run: |
+          uv run --no-sync python - <<'PY'
+          from limblight import catalogue, pipeline
+          from limblight.config import Paths
+          p = Paths.default()
+          catalogue.download(catalogue.OEC_URL, p.catalogue_xml)
+          pipeline.ingest(p)
+          pipeline.dbt(p, "build", "--select", "staging", "intermediate")
+          print(pipeline.predict_masses(p))
+          pipeline.dbt(p, "build", "--select", "planets", "catalogue_issues", "catalogue_health")
+          PY

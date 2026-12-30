@@ -1,0 +1,18 @@
+version: 2
+sources:
+  - name: bronze
+    description: Raw extracts, one parquet file per source.
+    meta:
+      external_location: "{{ env_var('LIMBLIGHT_DATA', '../data') }}/bronze/{name}.parquet"
+    tables:
+      - name: oec_planets
+        description: Open Exoplanet Catalogue, flattened, values as published.
+  - name: ml
+    description: Written by the Python steps.
+    meta:
+      external_location: "{{ env_var('LIMBLIGHT_DATA', '../data') }}/gold/{name}.parquet"
+    tables:
+      - name: mass_predictions
+        description: Mass with a calibrated 68% interval for every planet that has a radius.
+      - name: atlas
+        description: Simulated JWST detectability, one row per planet and molecule.

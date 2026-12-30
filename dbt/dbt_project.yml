@@ -1,0 +1,13 @@
+name: limblight
+version: "0.1.0"
+profile: limblight
+model-paths: [models]
+test-paths: [tests]
+target-path: "{{ env_var('DBT_TARGET_PATH', 'target') }}"
+models:
+  limblight:
+    staging: {+materialized: view}
+    intermediate: {+materialized: table}
+    marts: {+materialized: table}
+flags:
+  send_anonymous_usage_stats: false

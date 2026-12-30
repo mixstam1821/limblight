@@ -1,0 +1,36 @@
+version: 2
+models:
+  - name: stg_planets
+    columns:
+      - name: planet_name
+        data_tests: [not_null, unique]
+  - name: int_transiting
+    columns:
+      - name: planet_name
+        data_tests: [not_null, unique]
+      - name: t_eq_k
+        data_tests: [not_null]
+      - name: duration_hours
+        data_tests: [not_null]
+  - name: planets
+    columns:
+      - name: planet_name
+        data_tests:
+          - unique
+          - relationships: {arguments: {to: ref('stg_planets'), field: planet_name}}
+      - name: mass_mearth
+        data_tests: [not_null]
+      - name: mass_source
+        data_tests:
+          - accepted_values: {arguments: {values: [measured, predicted]}}
+      - name: planet_class
+        data_tests:
+          - accepted_values: {arguments: {values: [rocky, sub-Neptune, Neptune-like, giant]}}
+  - name: targets
+    columns:
+      - name: planet_name
+        data_tests: [not_null, unique]
+      - name: transits_5sigma
+        data_tests: [not_null]
+      - name: rank
+        data_tests: [unique]

@@ -1,0 +1,7 @@
+limblight:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('LIMBLIGHT_DATA', '../data') }}/limblight.duckdb"
+      threads: 2
